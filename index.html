@@ -26,7 +26,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .logo{display:flex;align-items:center;gap:10px;font:700 30px/1 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
 .course{font-size:14px;opacity:.85}
 .pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-select,input[type=text],input[type=number]{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+select,input[type=text],input[type=number],input[type=password]{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .top select{background:#ffffff1a;color:#fff;border-color:#ffffff40}
 .top select option{color:#10201a}
 nav{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
@@ -133,6 +133,7 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
       <div class="course">Bayou Golf Course · Texas City, TX</div>
     </div>
     <div class="pick">
+      <button class="btn y" id="acctChip" hidden style="min-height:40px">Sign in</button>
       <label class="course" for="tee">Tees</label>
       <select id="tee"></select>
     </div>
@@ -191,6 +192,7 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
     <h2>Setup</h2>
     <div class="two">
       <div>
+        <div id="acct" hidden></div>
         <h3>Players</h3>
         <div id="pset" class="hist"></div>
         <div class="row"><button class="btn alt" id="addp">Add player</button><button class="btn" id="newround">Start new round</button></div>
@@ -203,6 +205,8 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
 </main>
 <div class="toast" id="toast"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
 <script>
 {
 const PAR=[5,4,4,4,3,4,3,5,4,5,4,4,3,4,5,3,4,4];
@@ -230,7 +234,7 @@ const LS="backnine.v1";
 let st;try{st=JSON.parse(localStorage.getItem(LS))}catch(e){}
 if(!st||!st.round)st={round:sampleRound(),hist:[],clubs:Object.fromEntries(CLUBS)};
 let tap=null,db=null,uid=null;
-const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}if(db&&uid&&!st.round.sample)dbSet("current",{kind:"current",round:st.round,clubs:st.clubs})};
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}if(db&&uid&&!st.round.sample)dbSet("current",{kind:"current",round:st.round,clubs:st.clubs});cloudSave()};
 const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)};
 const R=()=>st.round,T=()=>TEES[R().tee];
 $("tee").innerHTML=Object.keys(TEES).map(k=>`<option value="${k}">${k} · ${sum(TEES[k].y).toLocaleString()} yds</option>`).join("");
@@ -301,7 +305,7 @@ function initSat(){
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,maxNativeZoom:19,attribution:"Imagery Esri, Maxar"}).addTo(lmap);
  layer=L.layerGroup().addTo(lmap);
  lmap.on("click",e=>{const ll=[e.latlng.lat,e.latlng.lng],h=R().hole;
-  if(mode){pins[h]=pins[h]||{};pins[h][mode]=ll;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}toast(mode==="green"?"Green pinned for hole "+(h+1):"Tee pinned for hole "+(h+1));setMode(null);lastHole=-1}
+  if(mode){pins[h]=pins[h]||{};pins[h][mode]=ll;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}cloudPin(h,mode,ll);toast(mode==="green"?"Green pinned for hole "+(h+1):"Tee pinned for hole "+(h+1));setMode(null);lastHole=-1}
   else satTap=ll;drawSat()});
  loadOSM();
  if(localStorage.getItem("backnine.gpsOn"))startGPS();
@@ -309,7 +313,7 @@ function initSat(){
 function setMode(m){mode=m;$("tPin").setAttribute("aria-pressed",m==="green");$("tTee").setAttribute("aria-pressed",m==="tee")}
 $("tPin").onclick=e=>{e.stopPropagation();setMode(mode==="green"?null:"green");if(mode)toast("Tap the middle of the green")};
 $("tTee").onclick=e=>{e.stopPropagation();setMode(mode==="tee"?null:"tee");if(mode)toast("Tap the tee box")};
-$("tHere").onclick=e=>{e.stopPropagation();if(!me)return toast("Waiting for GPS");const h=R().hole;pins[h]=pins[h]||{};pins[h].green=me;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}toast("Green pinned where you stand");lastHole=-1;drawSat()};
+$("tHere").onclick=e=>{e.stopPropagation();if(!me)return toast("Waiting for GPS");const h=R().hole;pins[h]=pins[h]||{};pins[h].green=me;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}cloudPin(h,"green",me);toast("Green pinned where you stand");lastHole=-1;drawSat()};
 function startGPS(){
  if(!navigator.geolocation)return toast("This browser has no GPS");
  if(watchId!=null)return;
@@ -404,7 +408,7 @@ function renderHist(){
  $("hk").innerHTML=[[full.length?Math.min(...full.map(x=>x.s.score)):"–","Best 18"],[full.length?(sum(full.map(x=>x.s.score))/full.length).toFixed(1):"–","Scoring average"],[full.length?(sum(full.map(x=>x.s.putts))/full.length).toFixed(1):"–","Putts per round"],[diffs.length?(sum(diffs)/diffs.length).toFixed(1):"–","Average differential"]].map(([b,l])=>`<div class="kpi"><b>${b}</b><span>${l}${ex?" (example)":""}</span></div>`).join("");
  $("hl").innerHTML=(ex?`<p class="note">Example rounds, replaced by yours when you finish one.</p>`:"")+h.map(r=>{const s=stats(r.players[0],r.tee);return`<div class="hr"><b>${s.score}</b><div><div>${esc(r.players.map(p=>p.name).join(", "))} · ${esc(r.tee)} tees</div><div class="d">${esc(r.date)} · ${rel(s.toPar)} · ${s.putts} putts · GIR ${pct(s.gir,s.n)}</div></div>${ex?"":`<button class="btn alt" data-del="${esc(r.id)}">Delete</button>`}</div>`}).join("");
 }
-$("hl").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(!b)return;const i=st.hist.findIndex(r=>r.id===b.dataset.del);if(i<0)return;const [gone]=st.hist.splice(i,1);save();dbDel(gone.id);renderHist();toast("Round deleted")});
+$("hl").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(!b)return;const i=st.hist.findIndex(r=>r.id===b.dataset.del);if(i<0)return;const [gone]=st.hist.splice(i,1);save();dbDel(gone.id);cloudDel(gone.id);renderHist();toast("Round deleted")});
 
 function renderSet(){
  $("pset").innerHTML=R().players.map((p,k)=>`<div class="hr" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="pn${k}" data-k="${k}" value="${esc(p.name)}" aria-label="Player ${k+1} name">${R().players.length>1?`<button class="btn alt" data-rm="${k}">Remove</button>`:""}</div>`).join("");
@@ -414,20 +418,80 @@ $("pset").addEventListener("change",e=>{const k=e.target.dataset.k;if(k!=null){R
 $("pset").addEventListener("click",e=>{const b=e.target.closest("[data-rm]");if(b){R().players.splice(+b.dataset.rm,1);save();renderAll()}});
 $("addp").onclick=()=>{if(R().players.length>=4)return toast("Up to 4 players");R().players.push({name:"Player "+(R().players.length+1),s:blank(),p:blank(),f:blank(),pen:blank()});save();renderAll()};
 $("clubs").addEventListener("change",e=>{const c=e.target.dataset.c;if(c){st.clubs[c]=Math.max(0,+e.target.value||0);save();drawHole()}});
-$("newround").onclick=()=>{const names=R().sample?["You"]:R().players.map(p=>p.name);st.round=newRound(names,R().tee);tap=null;save();renderAll();show("play");toast("New round started")};
+$("newround").onclick=()=>{const names=R().sample?[st.name||"You"]:R().players.map(p=>p.name);st.round=newRound(names,R().tee);tap=null;save();renderAll();show("play");toast("New round started")};
 $("finish").onclick=()=>{const r=R();if(r.sample)return toast("This is the example round. Start your own under Setup.");
  if(!r.players[0].s.some(Boolean))return toast("Enter a score first");
- const done=JSON.parse(JSON.stringify(r));delete done.hole;st.hist.unshift(done);st.hist.sort((a,b)=>b.date.localeCompare(a.date));dbSet(done.id,{kind:"round",round:done});
+ const done=JSON.parse(JSON.stringify(r));delete done.hole;st.hist.unshift(done);st.hist.sort((a,b)=>b.date.localeCompare(a.date));dbSet(done.id,{kind:"round",round:done});cloudRound(done);
  st.round=newRound(r.players.map(p=>p.name),r.tee);tap=null;save();renderAll();show("hist");toast("Round saved")};
 $("tee").onchange=e=>{R().tee=e.target.value;save();renderAll()};
 
 function show(v){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));if(v==="play")drawHole();if(v==="stats")renderStats();if(v==="hist")renderHist()}
 document.querySelector("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.v)});
 document.addEventListener("keydown",e=>{if(e.target.matches("input,select"))return;if(e.key==="ArrowRight")go(R().hole+1);if(e.key==="ArrowLeft")go(R().hole-1)});
-function renderAll(){$("tee").value=R().tee;renderPlay();renderCard();renderStats();renderHist();renderSet()}
+function renderAll(){$("tee").value=R().tee;renderAcct();renderPlay();renderCard();renderStats();renderHist();renderSet()}
+// ---------- Accounts and cloud sync (Supabase), only on the standalone site ----------
+const CFG=window.BACKNINE_CONFIG||{},COURSE="bayou-texas-city";
+const CLOUD=GPS&&!!(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase);
+let sb=null,suser=null,stTimer=null;
+function cloudSave(){if(!sb||!suser)return;clearTimeout(stTimer);stTimer=setTimeout(()=>{
+ sb.from("user_state").upsert({user_id:suser.id,name:st.name||null,current:st.round.sample?null:st.round,clubs:st.clubs,updated_at:new Date().toISOString()}).then(({error})=>{if(error)syncMsg("Couldn't save to your account: "+error.message)})},800)}
+function cloudRound(r){if(!sb||!suser)return;sb.from("rounds").upsert({id:r.id,user_id:suser.id,played_on:r.date,data:r,updated_at:new Date().toISOString()}).then(({error})=>{if(error)toast("Round saved on this phone only")})}
+function cloudDel(id){if(!sb||!suser)return;sb.from("rounds").delete().eq("id",id).then(()=>{})}
+function cloudPin(h,kind,ll){if(!sb||!suser)return;sb.from("pins").upsert({course:COURSE,hole:h+1,kind,lat:ll[0],lon:ll[1],updated_by:suser.id,updated_at:new Date().toISOString()}).then(({error})=>{if(error)toast("Pin saved on this phone only")})}
+function syncMsg(m){const e=$("acctMsg");if(e)e.textContent=m}
+function renderAcct(){
+ const box=$("acct"),chip=$("acctChip");if(!box)return;
+ if(!CLOUD){box.hidden=true;chip.hidden=true;return}
+ box.hidden=false;chip.hidden=false;
+ if(suser){chip.textContent=(st.name||suser.email.split("@")[0]).slice(0,14);
+  box.innerHTML=`<h3>Your account</h3><p>Signed in as <b>${esc(suser.email)}</b>. Your rounds, clubs and round in progress are saved to your account.</p>
+  <label class="note" for="acctName">Name on the scorecard</label><div class="row" style="margin-top:4px"><input type="text" id="acctName" value="${esc(st.name||"")}" placeholder="Your name"><button class="btn alt" id="acctOut">Sign out</button></div><p class="note" id="acctMsg"></p>`;
+  $("acctName").onchange=e=>{st.name=e.target.value.trim();if(st.name&&R().players[0])R().players[0].name=st.name;save();renderAll()};
+  $("acctOut").onclick=signOut}
+ else{chip.textContent="Sign in";
+  box.innerHTML=`<h3>Sign in</h3><p class="note">Make a free account so your rounds follow you to any phone. Friends can make their own.</p>
+  <form id="acctForm" class="hist" style="max-width:420px"><input type="text" inputmode="email" autocomplete="email" id="acctEmail" placeholder="Email" required><input type="password" autocomplete="current-password" id="acctPw" placeholder="Password (6+ characters)" minlength="6" required>
+  <div class="row" style="margin-top:0"><button class="btn" id="acctIn" type="submit">Sign in</button><button class="btn alt" id="acctUp" type="button">Create account</button><button class="btn alt" id="acctReset" type="button">Forgot password</button></div></form><p class="note" id="acctMsg"></p>`;
+  const creds=()=>({email:$("acctEmail").value.trim(),password:$("acctPw").value});
+  $("acctForm").onsubmit=async e=>{e.preventDefault();syncMsg("Signing in…");const{error}=await sb.auth.signInWithPassword(creds());syncMsg(error?error.message:"")};
+  $("acctUp").onclick=async()=>{const c=creds();if(!c.email||c.password.length<6)return syncMsg("Enter an email and a password of 6 or more characters.");syncMsg("Creating account…");
+   const{data,error}=await sb.auth.signUp({...c,options:{emailRedirectTo:location.origin+location.pathname}});
+   syncMsg(error?error.message:data.session?"":"Check your email and tap the link to finish, then sign in here.")};
+  $("acctReset").onclick=async()=>{const em=$("acctEmail").value.trim();if(!em)return syncMsg("Type your email first.");const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});syncMsg(error?error.message:"Check your email for a reset link.")}}
+}
+async function pullCloud(){
+ try{
+  const [rr,us,pp]=await Promise.all([sb.from("rounds").select("data"),sb.from("user_state").select("*").eq("user_id",suser.id).maybeSingle(),sb.from("pins").select("hole,kind,lat,lon").eq("course",COURSE)]);
+  if(rr.error)throw rr.error;
+  const cloudR=(rr.data||[]).map(x=>x.data),ids=new Set(cloudR.map(r=>r.id));
+  st.hist.filter(r=>!r.sample&&!ids.has(r.id)).forEach(r=>{cloudR.push(r);cloudRound(r)});
+  st.hist=cloudR.sort((a,b)=>b.date.localeCompare(a.date));
+  const u=us.data;
+  if(u){if(u.name)st.name=u.name;if(u.clubs)st.clubs=u.clubs;
+   const localEmpty=st.round.sample||!st.round.players.some(p=>p.s.some(Boolean));
+   if(u.current&&localEmpty)st.round=u.current}
+  if(!st.name)st.name=suser.email.split("@")[0];
+  if(st.round.sample){st.round=newRound([st.name],st.round.tee)}
+  else if(st.round.players[0]&&/^(You|Player 1)$/.test(st.round.players[0].name))st.round.players[0].name=st.name;
+  const have={};(pp.data||[]).forEach(p=>{const h=p.hole-1;pins[h]=pins[h]||{};pins[h][p.kind]=[p.lat,p.lon];have[h+p.kind]=1});
+  Object.entries(pins).forEach(([h,v])=>["green","tee"].forEach(k=>{if(v[k]&&!have[h+k])cloudPin(+h,k,v[k])}));
+  try{localStorage.setItem(PK,JSON.stringify(pins))}catch(e){}
+  save();lastHole=-1;renderAll();toast("Synced with your account");
+ }catch(e){syncMsg("Couldn't reach your account: "+(e.message||e))}
+}
+function signOut(){sb.auth.signOut();suser=null;
+ st={round:sampleRound(),hist:[],clubs:Object.fromEntries(CLUBS)};try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}
+ renderAll();toast("Signed out")}
+if(CLOUD){
+ sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
+ sb.auth.onAuthStateChange((ev,session)=>{const u=session?session.user:null;const was=suser&&suser.id;suser=u;
+  if(u&&u.id!==was){renderAcct();pullCloud()}else renderAcct()});
+}
+$("acctChip").onclick=()=>show("set");
+
 renderAll();
 if(GPS&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
-$("savenote").textContent=GPS?"Rounds are kept on this phone, in this browser.":"Rounds are kept in this browser. Signing in to Claude keeps them with your account too.";
+$("savenote").textContent=GPS?"Rounds are kept on this phone. Sign in under Setup to save them to your account.":"Rounds are kept in this browser. Signing in to Claude keeps them with your account too.";
 
 // account storage: private per-person rounds
 function dbSet(id,obj){if(!db||!uid)return;try{db.doc("data/users/"+uid+"/"+id).set(JSON.parse(JSON.stringify(obj))).catch(()=>{})}catch(e){}}
