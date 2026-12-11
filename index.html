@@ -363,7 +363,7 @@ $("players").addEventListener("click",e=>{const b=e.target.closest("button");if(
  if(b.dataset.pt){p.p[h]=Math.max(0,(p.p[h]||0)+ +b.dataset.pt)}
  if(b.dataset.pn){p.pen[h]=Math.max(0,(p.pen[h]||0)+ +b.dataset.pn)}
  if(b.dataset.f){p.f[h]=p.f[h]===b.dataset.f?null:b.dataset.f}
- save();renderPlay()});
+ save();renderPlay();renderCard()});
 function go(h){R().hole=(h+18)%18;tap=null;save();renderPlay();renderCard()}
 $("prev").onclick=()=>go(R().hole-1);$("next").onclick=()=>go(R().hole+1);$("nexthole").onclick=()=>go(R().hole+1);
 
@@ -425,7 +425,7 @@ $("finish").onclick=()=>{const r=R();if(r.sample)return toast("This is the examp
  st.round=newRound(r.players.map(p=>p.name),r.tee);tap=null;save();renderAll();show("hist");toast("Round saved")};
 $("tee").onchange=e=>{R().tee=e.target.value;save();renderAll()};
 
-function show(v){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));if(v==="play")drawHole();if(v==="stats")renderStats();if(v==="hist")renderHist()}
+function show(v){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));if(v==="play")drawHole();if(v==="card")renderCard();if(v==="stats")renderStats();if(v==="hist")renderHist()}
 document.querySelector("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.v)});
 document.addEventListener("keydown",e=>{if(e.target.matches("input,select"))return;if(e.key==="ArrowRight")go(R().hole+1);if(e.key==="ArrowLeft")go(R().hole-1)});
 function renderAll(){$("tee").value=R().tee;renderAcct();renderPlay();renderCard();renderStats();renderHist();renderSet()}
