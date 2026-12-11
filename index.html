@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Back Nine golf</title>
+<meta name="claude:search" content="Back Nine is a golf companion app for keeping score on the course. Pick tees and players, enter strokes and putts hole by hole, tap a drawn hole map to measure yards to the green with a club suggestion, and read round stats such as fairways, greens in regulation, putts and handicap differential. It looks like a printed yardage book with turf greens and a yellow flag accent, similar to golf scorecard and GPS rangefinder apps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Archivo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, carried in a back pocket on the course
+   IDEA a printed yardage book: one hole per page, numbers big, pencil scorecard behind it
+   PICTURE the hole page itself, a drawn fairway to green you tap to range, yards shown large
+   COLOUR white paper, deep turf green field, fairway green, flag yellow accent
+   TYPE Barlow Condensed (course signage numerals) + Archivo
+   LAYOUT laptop: hole page left, score entry right; phone: header, hole page, score entry, tabs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a12);--ink:light-dark(#10201a,#e9f2ec);--mut:light-dark(#5b6b63,#9fb3a8);--turf:light-dark(#0f4d2e,#0f3a24);--fair:light-dark(#3f9a4f,#2f7a3f);--rough:light-dark(#2a7a3e,#1d5a2e);--green:light-dark(#6cc46a,#55a853);--sand:light-dark(#f0e0b0,#c9b57e);--flag:#ffd23f;--line:light-dark(#d9e3dd,#1f3a2c);--card:light-dark(#f4f8f5,#11261a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+.top{background:var(--turf);color:#fff;padding:14px max(4vw,16px) 0}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font:700 30px/1 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
+.course{font-size:14px;opacity:.85}
+.pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=text],input[type=number]{font:inherit;font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.top select{background:#ffffff1a;color:#fff;border-color:#ffffff40}
+.top select option{color:#10201a}
+nav{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+nav button{background:none;border:0;color:#ffffffb8;padding:12px 16px;font-weight:700;border-bottom:3px solid transparent;min-height:44px;flex:none}
+nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--flag)}
+main{max-width:1240px;margin:0 auto;padding:18px max(4vw,16px) 40px}
+.view{display:none}.view.on{display:block}
+.play{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:760px){.play{grid-template-columns:minmax(0,1fr)}.map{height:52vh;min-height:340px}}
+.holehd{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px}
+.hn{font:700 52px/1 "Barlow Condensed",sans-serif}
+.hmeta{display:flex;gap:16px;flex-wrap:wrap;color:var(--mut);font-size:15px}
+.hmeta b{color:var(--ink);font:700 22px/1 "Barlow Condensed",sans-serif;display:block}
+.nb{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:22px;font-weight:700}
+.map{position:relative;border-radius:16px;overflow:hidden;background:var(--rough);height:min(62vh,560px);min-height:380px;touch-action:manipulation}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.rng{position:absolute;left:12px;bottom:12px;background:#0b1a12d9;color:#fff;border-radius:12px;padding:10px 14px;pointer-events:none}
+.rng .y{font:700 clamp(40px,8vw,60px)/1 "Barlow Condensed",sans-serif;color:var(--flag)}
+.rng small{display:block;font-size:13px;opacity:.85}
+.hint{font-size:13px;color:var(--mut);margin:8px 2px 0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.pl{border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.pl:last-of-type{border-bottom:0}
+.pname{font-weight:700}
+.tot{font-size:13px;color:var(--mut)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:22px;font-weight:700}
+.step output{font:700 34px/1 "Barlow Condensed",sans-serif;width:44px;text-align:center}
+.sub{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mut)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--bg);padding:0 12px;min-height:40px;min-width:44px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--turf);color:#fff}
+.small{display:flex;align-items:center;gap:4px}
+.small button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.small b{min-width:18px;text-align:center;color:var(--ink)}
+.btn{background:var(--turf);color:#fff;border:0;border-radius:10px;padding:0 18px;min-height:44px;font-weight:700}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.y{background:var(--flag);color:#10201a}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+h2{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:6px 0 12px;letter-spacing:-.01em}
+h3{font-size:17px;margin:18px 0 8px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;font-size:14px}
+.sc th,.sc td{padding:8px 6px;text-align:center;border-right:1px solid var(--line);white-space:nowrap}
+.sc th:first-child,.sc td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);min-width:96px;padding-left:10px}
+.sc thead th{background:var(--turf);color:#fff}
+.sc thead th:first-child{background:var(--turf)}
+.sc tr.sr td{color:var(--mut);font-size:13px}
+.sc .tt{font-weight:700;background:var(--card)}
+.sc td.cur{outline:2px solid var(--flag);outline-offset:-2px}
+.s{display:inline-grid;place-items:center;width:28px;height:28px;font-weight:700}
+.s.b{border:2px solid var(--fair);border-radius:50%}.s.e{border:2px solid var(--fair);border-radius:50%;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fair)}
+.s.o{border:2px solid var(--mut)}.s.d{border:2px solid var(--bad);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi b{display:block;font:700 40px/1 "Barlow Condensed",sans-serif}
+.kpi span{font-size:14px;color:var(--mut)}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:18px;border-radius:4px;background:var(--fair)}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.hist{display:grid;gap:8px}
+.hr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.hr b{font:700 34px/1 "Barlow Condensed",sans-serif}
+.hr .d{color:var(--mut);font-size:14px}
+.note{font-size:13px;color:var(--mut)}
+.clubs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:8px}
+.clubs label{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.clubs input{width:5.5em}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div>
+      <div class="logo"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#ffffff22"/><path d="M11 24V6l11 4-11 4" fill="none" stroke="#ffd23f" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="11" cy="24" rx="6" ry="1.8" fill="#ffffff55"/></svg>Back Nine</div>
+      <div class="course">Bayou Golf Course · Texas City, TX</div>
+    </div>
+    <div class="pick">
+      <label class="course" for="tee">Tees</label>
+      <select id="tee"></select>
+    </div>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-v="play" aria-selected="true">Play</button>
+    <button role="tab" data-v="card" aria-selected="false">Scorecard</button>
+    <button role="tab" data-v="stats" aria-selected="false">Stats</button>
+    <button role="tab" data-v="hist" aria-selected="false">Rounds</button>
+    <button role="tab" data-v="set" aria-selected="false">Setup</button>
+  </nav>
+</header>
+<main>
+  <section class="view on" id="v-play">
+    <div class="play">
+      <div>
+        <div class="holehd">
+          <button class="nb" id="prev" aria-label="Previous hole">‹</button>
+          <div><div class="hn" id="hn">Hole 1</div></div>
+          <div class="hmeta" id="hmeta"></div>
+          <button class="nb" id="next" aria-label="Next hole">›</button>
+        </div>
+        <div class="map" id="map"><svg id="hole" aria-label="Hole map, tap to measure"></svg><div class="rng" id="rng"></div></div>
+        <p class="hint">Tap where your ball is to get yards to the middle of the green. The drawing is a schematic scaled to the card yardage, not a satellite map.</p>
+      </div>
+      <div class="panel">
+        <div id="players"></div>
+        <div class="row">
+          <button class="btn" id="nexthole">Next hole</button>
+          <button class="btn y" id="finish">Finish round</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-card">
+    <h2 id="cardtitle">Scorecard</h2>
+    <div class="scroll"><table class="sc" id="sc"></table></div>
+    <p class="note">Circle is birdie, double circle eagle, square bogey, red double square double bogey or worse. Tap a hole number to jump to it.</p>
+  </section>
+  <section class="view" id="v-stats">
+    <h2 id="stattitle">Round stats</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="two">
+      <div><h3>Scoring by hole</h3><div class="bars" id="dist"></div></div>
+      <div><h3>Average by par</h3><div class="bars" id="bypar"></div><h3>Tee to green</h3><div class="bars" id="t2g"></div></div>
+    </div>
+  </section>
+  <section class="view" id="v-hist">
+    <h2>Rounds</h2>
+    <div class="kpis" id="hk"></div>
+    <h3>Saved rounds</h3>
+    <div class="hist" id="hl"></div>
+    <p class="note" id="savenote"></p>
+  </section>
+  <section class="view" id="v-set">
+    <h2>Setup</h2>
+    <div class="two">
+      <div>
+        <h3>Players</h3>
+        <div id="pset" class="hist"></div>
+        <div class="row"><button class="btn alt" id="addp">Add player</button><button class="btn" id="newround">Start new round</button></div>
+        <h3>Course</h3>
+        <p class="note">Bayou Golf Course, 2800 Ted Dudley Dr, Texas City, TX 77590. Joe Finger design, 1974. Par 72. Card yardages, handicaps and ratings from the course listing on GolfPass; the Gold tees have no published rating.</p>
+      </div>
+      <div><h3>Your club distances (carry, yards)</h3><div class="clubs" id="clubs"></div></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+{
+const PAR=[5,4,4,4,3,4,3,5,4,5,4,4,3,4,5,3,4,4];
+const HCP=[10,8,4,12,14,2,18,16,6,15,9,11,17,5,7,13,1,3];
+const TEES={
+ Blue:{y:[511,366,414,335,180,414,134,502,412,481,361,368,164,349,562,191,459,393],r:71.0,s:114},
+ White:{y:[490,352,395,318,167,385,117,487,393,419,349,355,149,332,506,161,444,333],r:69.4,s:111},
+ Gold:{y:[462,310,370,295,150,360,100,460,377,409,339,345,139,322,477,144,428,313],r:null,s:null},
+ Red:{y:[421,300,282,281,140,296,94,418,323,326,331,330,135,313,438,134,411,278],r:70.0,s:118}};
+const CLUBS=[["Driver",230],["3 wood",210],["5 wood",195],["4 hybrid",185],["5 iron",175],["6 iron",165],["7 iron",153],["8 iron",142],["9 iron",130],["Pitching wedge",118],["Gap wedge",103],["Sand wedge",88],["Lob wedge",70]];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sum=a=>a.reduce((x,y)=>x+(y||0),0);
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const blank=()=>Array(18).fill(null);
+function newRound(players,tee){return{id:"r"+Date.now(),date:today(),tee:tee||"White",hole:0,players:players.map(n=>({name:n,s:blank(),p:blank(),f:blank(),pen:blank()})),sample:false}}
+// Example round in progress, shown until a real one starts
+function sampleRound(){const r=newRound(["You","Sam"],"White");r.sample=true;r.hole=6;
+ const a=[[6,2,"hit",0],[5,2,"L",0],[4,1,"hit",0],[5,2,"R",1],[3,2,null,0],[5,2,"hit",0]],b=[[5,2,"hit",0],[4,2,"hit",0],[5,2,"L",0],[4,2,"hit",0],[4,2,null,0],[6,3,"R",0]];
+ a.forEach((x,i)=>{const p=r.players[0];p.s[i]=x[0];p.p[i]=x[1];p.f[i]=x[2];p.pen[i]=x[3]});
+ b.forEach((x,i)=>{const p=r.players[1];p.s[i]=x[0];p.p[i]=x[1];p.f[i]=x[2];p.pen[i]=x[3]});return r}
+const SAMPLE_HIST=[{id:"x1",date:"2026-11-22",tee:"White",sample:true,players:[{name:"You",s:[6,5,5,5,3,6,3,6,5,6,5,4,4,5,6,4,6,5],p:[2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,2,3,2],f:["hit","L","hit","R",null,"hit",null,"L","hit","hit","R","hit",null,"hit","L",null,"R","hit"],pen:blank().map(()=>0)}]},
+ {id:"x2",date:"2026-11-08",tee:"White",sample:true,players:[{name:"You",s:[6,5,5,4,4,5,3,6,5,6,5,5,3,5,6,4,6,6],p:[2,2,2,2,2,2,2,2,2,2,2,2,1,2,2,2,2,3],f:["L","hit","hit","hit",null,"R",null,"hit","L","hit","hit","R",null,"hit","hit",null,"L","R"],pen:blank().map(()=>0)}]}];
+const LS="backnine.v1";
+let st;try{st=JSON.parse(localStorage.getItem(LS))}catch(e){}
+if(!st||!st.round)st={round:sampleRound(),hist:[],clubs:Object.fromEntries(CLUBS)};
+let tap=null,db=null,uid=null;
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}if(db&&uid&&!st.round.sample)dbSet("current",{kind:"current",round:st.round,clubs:st.clubs})};
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2200)};
+const R=()=>st.round,T=()=>TEES[R().tee];
+$("tee").innerHTML=Object.keys(TEES).map(k=>`<option value="${k}">${k} · ${sum(TEES[k].y).toLocaleString()} yds</option>`).join("");
+
+function drawHole(){
+ const s=$("hole"),W=s.clientWidth,H=s.clientHeight,h=R().hole,yd=T().y[h],par=PAR[h];
+ if(!W||!H)return;
+ const top=56,bot=H-36,cx=W/2,len=bot-top;
+ const pxPerYd=len/yd, fw=Math.max(34,Math.min(W*.34,40*pxPerYd));
+ const gr=Math.max(22,Math.min(W*.1,15*pxPerYd)), gy=top+gr*.2;
+ const fairStart=par===3?gy+gr:bot-Math.min(len*.3,170*pxPerYd);
+ let out=`<defs><linearGradient id="fg" x1="0" x2="1"><stop offset="0" stop-color="var(--fair)"/><stop offset=".5" stop-color="color-mix(in srgb,var(--fair) 80%,#fff)"/><stop offset="1" stop-color="var(--fair)"/></linearGradient><pattern id="mow" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#ffffff10"/></pattern></defs>`;
+ out+=`<rect width="${W}" height="${H}" fill="var(--rough)"/>`;
+ // tree lines, seeded
+ let seed=h*997+13;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+ for(let i=0;i<26;i++){const side=i%2?1:-1,x=cx+side*(fw/2+30+rnd()*W*.18),y=top+rnd()*len,r=12+rnd()*16;
+  out+=`<circle cx="${x+4}" cy="${y+5}" r="${r}" fill="#00000030"/><circle cx="${x}" cy="${y}" r="${r}" fill="var(--turf)"/><circle cx="${x-r*.3}" cy="${y-r*.3}" r="${r*.45}" fill="#ffffff18"/>`}
+ if(par>3)out+=`<rect x="${cx-fw/2}" y="${gy}" width="${fw}" height="${fairStart-gy}" rx="${fw/2}" fill="url(#fg)"/><rect x="${cx-fw/2}" y="${gy}" width="${fw}" height="${fairStart-gy}" rx="${fw/2}" fill="url(#mow)"/>`;
+ out+=`<ellipse cx="${cx+3}" cy="${gy+4}" rx="${gr*1.1}" ry="${gr}" fill="#00000030"/><ellipse cx="${cx}" cy="${gy}" rx="${gr*1.1}" ry="${gr}" fill="var(--green)"/><ellipse cx="${cx-gr*.3}" cy="${gy-gr*.3}" rx="${gr*.5}" ry="${gr*.35}" fill="#ffffff22"/>`;
+ out+=`<line x1="${cx}" y1="${gy}" x2="${cx}" y2="${gy-34}" stroke="#fff" stroke-width="2"/><path d="M${cx} ${gy-34}l16 6-16 6z" fill="var(--flag)"/>`;
+ out+=`<rect x="${cx-18}" y="${bot-6}" width="36" height="16" rx="4" fill="color-mix(in srgb,var(--fair) 80%,#fff)"/><circle cx="${cx-8}" cy="${bot+2}" r="3" fill="#fff"/><circle cx="${cx+8}" cy="${bot+2}" r="3" fill="#fff"/>`;
+ // yardage markers 100/150/200/250 from green centre
+ [100,150,200,250].filter(m=>m<yd-20).forEach(m=>{const y=gy+m*pxPerYd;out+=`<line x1="${cx-fw/2-10}" y1="${y}" x2="${cx-fw/2+4}" y2="${y}" stroke="#fff" stroke-width="2"/><text x="${cx-fw/2-14}" y="${y+5}" text-anchor="end" font-size="14" font-weight="700" fill="#fff" style="paint-order:stroke;stroke:#0b1a12;stroke-width:3px">${m}</text>`});
+ if(tap){const bx=tap.x*W,by=tap.y*H;out+=`<line x1="${bx}" y1="${by}" x2="${cx}" y2="${gy}" stroke="var(--flag)" stroke-width="2.5" stroke-dasharray="6 6"/><circle cx="${bx}" cy="${by}" r="9" fill="#fff" stroke="#0b1a12" stroke-width="2"/>`}
+ s.innerHTML=out;
+ drawHole.geo={cx,gy,pxPerYd,gr};
+ const rg=$("rng");
+ if(tap){const d=Math.round(Math.hypot(tap.x*W-cx,tap.y*H-gy)/pxPerYd),dh=Math.round(gr/pxPerYd);
+  rg.innerHTML=`<div class="y">${d}</div><small>yds to middle · front ${Math.max(0,d-dh)} · back ${d+dh}</small><small>${esc(club(d))}</small>`}
+ else rg.innerHTML=`<div class="y">${yd}</div><small>yds tee to green</small><small>${esc(club(yd))}</small>`;
+}
+function club(d){const c=Object.entries(st.clubs).filter(x=>+x[1]>0).sort((a,b)=>a[1]-b[1]);if(!c.length)return"";const f=c.find(x=>+x[1]>=d);return f?"Club: "+f[0]:"Driver won't reach. Lay up."}
+$("map").addEventListener("click",e=>{const b=$("map").getBoundingClientRect();tap={x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height};drawHole()});
+const roMap=new ResizeObserver(drawHole);roMap.observe($("map"));
+
+function rel(n){return n===0?"E":n>0?"+"+n:""+n}
+function played(p){return p.s.map((v,i)=>v?i:-1).filter(i=>i>=0)}
+function toPar(p){return sum(played(p).map(i=>p.s[i]-PAR[i]))}
+function renderPlay(){
+ const r=R(),h=r.hole,t=T();
+ $("hn").textContent="Hole "+(h+1);
+ $("hmeta").innerHTML=`<div>Par<b>${PAR[h]}</b></div><div>Yards<b>${t.y[h]}</b></div><div>Hcp<b>${HCP[h]}</b></div>`;
+ $("players").innerHTML=(r.sample?`<p class="note">Example round in progress. Start your own under Setup.</p>`:"")+r.players.map((p,k)=>{
+  const sc=p.s[h],tp=toPar(p),fw=PAR[h]>3?`<div class="seg" role="group" aria-label="Fairway">${[["L","Left"],["hit","Hit"],["R","Right"]].map(([v,l])=>`<button data-k="${k}" data-f="${v}" aria-pressed="${p.f[h]===v}">${l}</button>`).join("")}</div>`:"";
+  return`<div class="pl"><div><div class="pname">${esc(p.name)}</div><div class="tot">${sum(p.s)||0} through ${played(p).length} · ${played(p).length?rel(tp):"E"}</div></div>
+  <div class="step"><button data-k="${k}" data-d="-1" aria-label="One less stroke">−</button><output>${sc??"–"}</output><button data-k="${k}" data-d="1" aria-label="One more stroke">+</button></div>
+  <div class="sub"><span class="small">Putts <button data-k="${k}" data-pt="-1" aria-label="Fewer putts">−</button><b>${p.p[h]??0}</b><button data-k="${k}" data-pt="1" aria-label="More putts">+</button></span>
+  <span class="small">Penalty <button data-k="${k}" data-pn="-1" aria-label="Fewer penalties">−</button><b>${p.pen[h]||0}</b><button data-k="${k}" data-pn="1" aria-label="More penalties">+</button></span>${fw}</div></div>`}).join("");
+ drawHole();
+}
+$("players").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const r=R(),h=r.hole,p=r.players[+b.dataset.k];
+ if(b.dataset.d){const v=(p.s[h]??PAR[h])+(p.s[h]==null?0:+b.dataset.d);p.s[h]=Math.max(1,v);if(p.p[h]==null)p.p[h]=Math.min(2,p.s[h])}
+ if(b.dataset.pt){p.p[h]=Math.max(0,(p.p[h]||0)+ +b.dataset.pt)}
+ if(b.dataset.pn){p.pen[h]=Math.max(0,(p.pen[h]||0)+ +b.dataset.pn)}
+ if(b.dataset.f){p.f[h]=p.f[h]===b.dataset.f?null:b.dataset.f}
+ save();renderPlay()});
+function go(h){R().hole=(h+18)%18;tap=null;save();renderPlay();renderCard()}
+$("prev").onclick=()=>go(R().hole-1);$("next").onclick=()=>go(R().hole+1);$("nexthole").onclick=()=>go(R().hole+1);
+
+function cell(v,par){if(!v)return"";const d=v-par,c=d<=-2?"e":d===-1?"b":d===1?"o":d>=2?"d":"";return`<span class="s ${c}">${v}</span>`}
+function renderCard(){
+ const r=R(),t=T(),h=r.hole,nine=(a,b)=>Array.from({length:b-a},(_,i)=>i+a);
+ const cols=[...nine(0,9),"out",...nine(9,18),"in","tot"];
+ const v=(arr,c)=>c==="out"?sum(arr.slice(0,9)):c==="in"?sum(arr.slice(9)):c==="tot"?sum(arr):arr[c];
+ let o=`<thead><tr><th>Hole</th>${cols.map(c=>typeof c==="number"?`<th><button data-h="${c}" style="background:none;border:0;color:#fff;font-weight:700;min-width:28px;min-height:28px">${c+1}</button></th>`:`<th>${c==="tot"?"Tot":c==="out"?"Out":"In"}</th>`).join("")}</tr></thead><tbody>`;
+ o+=`<tr class="sr"><td>${r.tee} yds</td>${cols.map(c=>`<td class="${typeof c==="number"?"":"tt"}">${v(t.y,c)}</td>`).join("")}</tr>`;
+ o+=`<tr class="sr"><td>Hcp</td>${cols.map(c=>`<td class="${typeof c==="number"?"":"tt"}">${typeof c==="number"?HCP[c]:""}</td>`).join("")}</tr>`;
+ o+=`<tr><td><b>Par</b></td>${cols.map(c=>`<td class="${typeof c==="number"?"":"tt"}"><b>${v(PAR,c)}</b></td>`).join("")}</tr>`;
+ r.players.forEach(p=>{o+=`<tr><td>${esc(p.name)}</td>${cols.map(c=>typeof c==="number"?`<td class="${c===h?"cur":""}">${cell(p.s[c],PAR[c])}</td>`:`<td class="tt">${v(p.s,c)||""}</td>`).join("")}</tr>`;
+  o+=`<tr class="sr"><td>Putts</td>${cols.map(c=>`<td class="${typeof c==="number"?"":"tt"}">${typeof c==="number"?(p.s[c]?p.p[c]??"":""):(v(p.p.map((x,i)=>p.s[i]?x:0),c)||"")}</td>`).join("")}</tr>`});
+ $("sc").innerHTML=o+"</tbody>";
+ $("cardtitle").textContent=`${r.date} · ${r.tee} tees`+(r.sample?" · example":"");
+}
+$("sc").addEventListener("click",e=>{const b=e.target.closest("button[data-h]");if(b){go(+b.dataset.h);show("play")}});
+
+function stats(p,tee){
+ const idx=played(p),n=idx.length,fh=idx.filter(i=>PAR[i]>3),girs=idx.filter(i=>p.s[i]-(p.p[i]||0)<=PAR[i]-2).length;
+ const fhit=fh.filter(i=>p.f[i]==="hit").length,fl=fh.filter(i=>p.f[i]==="L").length,fr=fh.filter(i=>p.f[i]==="R").length;
+ const t=TEES[tee],score=sum(p.s),diff=n===18&&t.r?Math.round((113/t.s)*(score-t.r)*10)/10:null;
+ const d={Eagle:0,Birdie:0,Par:0,Bogey:0,Double:0,"Triple+":0};idx.forEach(i=>{const x=p.s[i]-PAR[i];d[x<=-2?"Eagle":x===-1?"Birdie":x===0?"Par":x===1?"Bogey":x===2?"Double":"Triple+"]++});
+ const bp={};[3,4,5].forEach(k=>{const h=idx.filter(i=>PAR[i]===k);bp[k]=h.length?sum(h.map(i=>p.s[i]))/h.length:null});
+ return{n,score,toPar:toPar(p),putts:sum(idx.map(i=>p.p[i]||0)),pen:sum(idx.map(i=>p.pen[i]||0)),gir:girs,fw:fh.filter(i=>p.f[i]).length,fhit,fl,fr,diff,d,bp}}
+const pct=(a,b)=>b?Math.round(a/b*100)+"%":"–";
+function bars(el,rows,max){el.innerHTML=rows.map(([l,v,txt])=>`<div class="bar"><span>${l}</span><i style="width:${max?Math.max(2,v/max*100):0}%"></i><em>${txt??v}</em></div>`).join("")}
+function renderStats(){
+ const r=R(),p=r.players[0],s=stats(p,r.tee);
+ $("stattitle").textContent=`${p.name}: ${s.score||0} through ${s.n} (${rel(s.toPar)})`;
+ $("kpis").innerHTML=[[s.n?(s.putts/s.n).toFixed(1):"–","Putts per hole"],[pct(s.fhit,s.fw),"Fairways hit ("+s.fhit+"/"+s.fw+")"],[pct(s.gir,s.n),"Greens in regulation ("+s.gir+"/"+s.n+")"],[s.pen,"Penalty strokes"],[s.diff??"–",s.diff==null?"Differential after 18 rated holes":"Handicap differential"]].map(([b,l])=>`<div class="kpi"><b>${b}</b><span>${l}</span></div>`).join("");
+ bars($("dist"),Object.entries(s.d).map(([k,v])=>[k,v]),Math.max(1,...Object.values(s.d)));
+ bars($("bypar"),[3,4,5].map(k=>["Par "+k,s.bp[k]?s.bp[k]-k:0,s.bp[k]?s.bp[k].toFixed(2):"–"]),2);
+ bars($("t2g"),[["Missed left",s.fl],["Fairway",s.fhit],["Missed right",s.fr]],Math.max(1,s.fl,s.fhit,s.fr));
+}
+
+function allHist(){return st.hist.length?st.hist:SAMPLE_HIST}
+function renderHist(){
+ const h=allHist(),ex=!st.hist.length,full=h.map(r=>({r,s:stats(r.players[0],r.tee)})).filter(x=>x.s.n===18);
+ const diffs=full.map(x=>x.s.diff).filter(x=>x!=null);
+ $("hk").innerHTML=[[full.length?Math.min(...full.map(x=>x.s.score)):"–","Best 18"],[full.length?(sum(full.map(x=>x.s.score))/full.length).toFixed(1):"–","Scoring average"],[full.length?(sum(full.map(x=>x.s.putts))/full.length).toFixed(1):"–","Putts per round"],[diffs.length?(sum(diffs)/diffs.length).toFixed(1):"–","Average differential"]].map(([b,l])=>`<div class="kpi"><b>${b}</b><span>${l}${ex?" (example)":""}</span></div>`).join("");
+ $("hl").innerHTML=(ex?`<p class="note">Example rounds, replaced by yours when you finish one.</p>`:"")+h.map(r=>{const s=stats(r.players[0],r.tee);return`<div class="hr"><b>${s.score}</b><div><div>${esc(r.players.map(p=>p.name).join(", "))} · ${esc(r.tee)} tees</div><div class="d">${esc(r.date)} · ${rel(s.toPar)} · ${s.putts} putts · GIR ${pct(s.gir,s.n)}</div></div>${ex?"":`<button class="btn alt" data-del="${esc(r.id)}">Delete</button>`}</div>`}).join("");
+}
+$("hl").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(!b)return;const i=st.hist.findIndex(r=>r.id===b.dataset.del);if(i<0)return;const [gone]=st.hist.splice(i,1);save();dbDel(gone.id);renderHist();toast("Round deleted")});
+
+function renderSet(){
+ $("pset").innerHTML=R().players.map((p,k)=>`<div class="hr" style="grid-template-columns:minmax(0,1fr) auto"><input type="text" id="pn${k}" data-k="${k}" value="${esc(p.name)}" aria-label="Player ${k+1} name">${R().players.length>1?`<button class="btn alt" data-rm="${k}">Remove</button>`:""}</div>`).join("");
+ $("clubs").innerHTML=Object.entries(st.clubs).map(([c,y],i)=>`<label for="cl${i}">${esc(c)}<input type="number" id="cl${i}" data-c="${esc(c)}" value="${+y||0}" min="0" max="400"></label>`).join("");
+}
+$("pset").addEventListener("change",e=>{const k=e.target.dataset.k;if(k!=null){R().players[+k].name=e.target.value.trim()||"Player";save();renderAll()}});
+$("pset").addEventListener("click",e=>{const b=e.target.closest("[data-rm]");if(b){R().players.splice(+b.dataset.rm,1);save();renderAll()}});
+$("addp").onclick=()=>{if(R().players.length>=4)return toast("Up to 4 players");R().players.push({name:"Player "+(R().players.length+1),s:blank(),p:blank(),f:blank(),pen:blank()});save();renderAll()};
+$("clubs").addEventListener("change",e=>{const c=e.target.dataset.c;if(c){st.clubs[c]=Math.max(0,+e.target.value||0);save();drawHole()}});
+$("newround").onclick=()=>{const names=R().sample?["You"]:R().players.map(p=>p.name);st.round=newRound(names,R().tee);tap=null;save();renderAll();show("play");toast("New round started")};
+$("finish").onclick=()=>{const r=R();if(r.sample)return toast("This is the example round. Start your own under Setup.");
+ if(!r.players[0].s.some(Boolean))return toast("Enter a score first");
+ const done=JSON.parse(JSON.stringify(r));delete done.hole;st.hist.unshift(done);st.hist.sort((a,b)=>b.date.localeCompare(a.date));dbSet(done.id,{kind:"round",round:done});
+ st.round=newRound(r.players.map(p=>p.name),r.tee);tap=null;save();renderAll();show("hist");toast("Round saved")};
+$("tee").onchange=e=>{R().tee=e.target.value;save();renderAll()};
+
+function show(v){document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));if(v==="play")drawHole();if(v==="stats")renderStats();if(v==="hist")renderHist()}
+document.querySelector("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.v)});
+document.addEventListener("keydown",e=>{if(e.target.matches("input,select"))return;if(e.key==="ArrowRight")go(R().hole+1);if(e.key==="ArrowLeft")go(R().hole-1)});
+function renderAll(){$("tee").value=R().tee;renderPlay();renderCard();renderStats();renderHist();renderSet()}
+renderAll();
+$("savenote").textContent="Rounds are kept in this browser. Signing in to Claude keeps them with your account too.";
+
+// account storage: private per-person rounds
+function dbSet(id,obj){if(!db||!uid)return;try{db.doc("data/users/"+uid+"/"+id).set(JSON.parse(JSON.stringify(obj))).catch(()=>{})}catch(e){}}
+function dbDel(id){if(!db||!uid)return;try{db.doc("data/users/"+uid+"/"+id).delete().catch(()=>{})}catch(e){}}
+(async()=>{try{
+ if(!window.claude?.use)return;
+ const [d,u]=await Promise.all([claude.use("db"),claude.use("user")]);if(!d||!u)return;
+ uid=await u.id();if(!uid)return;db=d;
+ const snap=await db.collection("data/users/"+uid).get();
+ if(snap.metadata&&snap.metadata.fromCache)return;
+ const rounds=[];let cur=null;
+ snap.docs.forEach(x=>{const v=x.data();if(v.kind==="round"&&v.round)rounds.push(v.round);if(v.kind==="current")cur=v});
+ const ids=new Set(rounds.map(r=>r.id));
+ st.hist.filter(r=>!ids.has(r.id)).forEach(r=>{rounds.push(r);dbSet(r.id,{kind:"round",round:r})});
+ st.hist=rounds.sort((a,b)=>b.date.localeCompare(a.date));
+ if(cur&&cur.round&&(st.round.sample||!st.round.players.some(p=>p.s.some(Boolean)))){st.round=JSON.parse(JSON.stringify(cur.round));if(cur.clubs)st.clubs={...cur.clubs}}
+ try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}
+ $("savenote").textContent="Rounds are saved privately to your Claude account, so they follow you to any device.";
+ renderAll();
+}catch(e){}})();
+}
+</script>
+</body>
+</html>
