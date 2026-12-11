@@ -102,6 +102,28 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Back Nine">
+<meta name="theme-color" content="#0f4d2e">
+<style>
+#lmap{position:absolute;inset:0;z-index:0;background:#1d3a26}
+.map.sat svg#hole{display:none}
+.map .rng{z-index:500}
+.tools{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.tools[hidden]{display:none}
+.tools button{background:#0b1a12d9;color:#fff;border:1px solid #ffffff40;border-radius:10px;min-height:44px;padding:0 12px;font-size:14px;font-weight:700}
+.tools button[aria-pressed=true]{background:var(--flag);color:#10201a}
+.gpsbtn{pointer-events:auto;margin-top:8px;background:var(--flag);color:#10201a;border:0;border-radius:8px;min-height:40px;padding:0 12px;font-weight:700}
+.me{width:18px;height:18px;border-radius:50%;background:#3aa0ff;border:3px solid #fff;box-shadow:0 0 0 6px #3aa0ff40}
+.pin{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #0b1a12}
+.flagi{font:700 13px/1 Archivo,sans-serif;color:#10201a;background:var(--flag);border-radius:6px;padding:4px 6px;white-space:nowrap;transform:translate(-50%,-130%);display:inline-block}
+.tapl{font:700 14px/1.2 Archivo,sans-serif;color:#fff;background:#0b1a12d9;border-radius:8px;padding:5px 8px;white-space:nowrap;display:inline-block;transform:translate(14px,-50%)}
+.leaflet-container{font:inherit}
+</style>
 </head>
 <body>
 <header class="top">
@@ -133,8 +155,8 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
           <div class="hmeta" id="hmeta"></div>
           <button class="nb" id="next" aria-label="Next hole">›</button>
         </div>
-        <div class="map" id="map"><svg id="hole" aria-label="Hole map, tap to measure"></svg><div class="rng" id="rng"></div></div>
-        <p class="hint">Tap where your ball is to get yards to the middle of the green. The drawing is a schematic scaled to the card yardage, not a satellite map.</p>
+        <div class="map" id="map"><div id="lmap" hidden></div><svg id="hole" aria-label="Hole map, tap to measure"></svg><div class="rng" id="rng"></div><div class="tools" id="tools" hidden><button id="tPin" aria-pressed="false">Move green pin</button><button id="tTee" aria-pressed="false">Move tee</button><button id="tHere">Green is where I stand</button></div></div>
+        <p class="hint" id="hint">Tap where your ball is to get yards to the middle of the green. The drawing is a schematic scaled to the card yardage, not a satellite map.</p>
       </div>
       <div class="panel">
         <div id="players"></div>
@@ -180,6 +202,7 @@ table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;f
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const PAR=[5,4,4,4,3,4,3,5,4,5,4,4,3,4,5,3,4,4];
@@ -212,7 +235,8 @@ const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");clearTi
 const R=()=>st.round,T=()=>TEES[R().tee];
 $("tee").innerHTML=Object.keys(TEES).map(k=>`<option value="${k}">${k} · ${sum(TEES[k].y).toLocaleString()} yds</option>`).join("");
 
-function drawHole(){
+function drawHole(){if(GPS)return drawSat();drawSchem()}
+function drawSchem(){
  const s=$("hole"),W=s.clientWidth,H=s.clientHeight,h=R().hole,yd=T().y[h],par=PAR[h];
  if(!W||!H)return;
  const top=56,bot=H-36,cx=W/2,len=bot-top;
@@ -240,8 +264,79 @@ function drawHole(){
  else rg.innerHTML=`<div class="y">${yd}</div><small>yds tee to green</small><small>${esc(club(yd))}</small>`;
 }
 function club(d){const c=Object.entries(st.clubs).filter(x=>+x[1]>0).sort((a,b)=>a[1]-b[1]);if(!c.length)return"";const f=c.find(x=>+x[1]>=d);return f?"Club: "+f[0]:"Driver won't reach. Lay up."}
-$("map").addEventListener("click",e=>{const b=$("map").getBoundingClientRect();tap={x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height};drawHole()});
-const roMap=new ResizeObserver(drawHole);roMap.observe($("map"));
+$("map").addEventListener("click",e=>{if(GPS)return;const b=$("map").getBoundingClientRect();tap={x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height};drawHole()});
+const roMap=new ResizeObserver(()=>{if(GPS){lmap&&lmap.invalidateSize()}else drawSchem()});roMap.observe($("map"));
+// ---------- Live GPS mode (when opened as its own page, e.g. on GitHub Pages) ----------
+const GPS=typeof L!=="undefined"&&window===window.top;
+const CENTER=[29.41625,-94.97549];
+const PK="backnine.pins",OK="backnine.osm";
+let pins={};try{pins=JSON.parse(localStorage.getItem(PK))||{}}catch(e){}
+let osm=null;try{osm=JSON.parse(localStorage.getItem(OK))}catch(e){}
+let lmap=null,layer=null,meMk=null,me=null,acc=null,mode=null,satTap=null,watchId=null;
+const yds=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))*1.09361};
+function centroid(pts){let x=0,y=0;pts.forEach(p=>{x+=p[0];y+=p[1]});return[x/pts.length,y/pts.length]}
+function holeGeo(h){
+ const g={tee:null,green:null,poly:null,src:""};
+ if(osm){const hw=osm.holes[h+1];if(hw){g.tee=hw[0];g.green=hw[hw.length-1];g.src="map data"}
+  if(g.green&&osm.greens.length){let best=null,bd=1e9;osm.greens.forEach(p=>{const d=yds(centroid(p),g.green);if(d<bd){bd=d;best=p}});if(bd<45){g.poly=best;g.green=centroid(best)}}}
+ const p=pins[h];if(p){if(p.tee)g.tee=p.tee;if(p.green){g.green=p.green;g.poly=null;g.src="your pin"}}
+ return g}
+async function loadOSM(){
+ if(osm&&osm.t>Date.now()-7*864e5)return;
+ const q='[out:json][timeout:25];(way["golf"~"^(hole|green)$"](29.402,-94.995,29.430,-94.956););out geom;';
+ try{const r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q));if(!r.ok)return;const j=await r.json();
+  const o={t:Date.now(),holes:{},greens:[]};
+  j.elements.forEach(e=>{const pts=(e.geometry||[]).map(p=>[p.lat,p.lon]);if(!pts.length)return;
+   if(e.tags.golf==="hole"){const n=parseInt(e.tags.ref,10);if(n>=1&&n<=18&&!o.holes[n])o.holes[n]=pts}
+   if(e.tags.golf==="green")o.greens.push(pts)});
+  osm=o;try{localStorage.setItem(OK,JSON.stringify(o))}catch(e){}
+  toast(Object.keys(o.holes).length?"Loaded "+Object.keys(o.holes).length+" holes from map data":"No hole data for this course yet. Pin greens yourself.");
+  lastHole=-1;drawSat()}catch(e){}}
+let lastHole=-1;
+function initSat(){
+ $("lmap").hidden=false;$("map").classList.add("sat");$("tools").hidden=false;
+ $("hint").textContent="Live GPS from your phone. Tap the map to measure a layup. If a green pin is off, use Move green pin and tap the real green once; it remembers.";
+ lmap=L.map("lmap",{zoomControl:false,attributionControl:true}).setView(CENTER,16);
+ L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:20,maxNativeZoom:19,attribution:"Imagery Esri, Maxar"}).addTo(lmap);
+ layer=L.layerGroup().addTo(lmap);
+ lmap.on("click",e=>{const ll=[e.latlng.lat,e.latlng.lng],h=R().hole;
+  if(mode){pins[h]=pins[h]||{};pins[h][mode]=ll;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}toast(mode==="green"?"Green pinned for hole "+(h+1):"Tee pinned for hole "+(h+1));setMode(null);lastHole=-1}
+  else satTap=ll;drawSat()});
+ loadOSM();
+ if(localStorage.getItem("backnine.gpsOn"))startGPS();
+}
+function setMode(m){mode=m;$("tPin").setAttribute("aria-pressed",m==="green");$("tTee").setAttribute("aria-pressed",m==="tee")}
+$("tPin").onclick=e=>{e.stopPropagation();setMode(mode==="green"?null:"green");if(mode)toast("Tap the middle of the green")};
+$("tTee").onclick=e=>{e.stopPropagation();setMode(mode==="tee"?null:"tee");if(mode)toast("Tap the tee box")};
+$("tHere").onclick=e=>{e.stopPropagation();if(!me)return toast("Waiting for GPS");const h=R().hole;pins[h]=pins[h]||{};pins[h].green=me;try{localStorage.setItem(PK,JSON.stringify(pins))}catch(x){}toast("Green pinned where you stand");lastHole=-1;drawSat()};
+function startGPS(){
+ if(!navigator.geolocation)return toast("This browser has no GPS");
+ if(watchId!=null)return;
+ watchId=navigator.geolocation.watchPosition(p=>{me=[p.coords.latitude,p.coords.longitude];acc=p.coords.accuracy;try{localStorage.setItem("backnine.gpsOn","1")}catch(e){}drawSat()},
+  err=>{watchId=null;toast(err.code===1?"Location is blocked. Allow it in your browser settings.":"No GPS signal yet");drawSat()},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+}
+function drawSat(){
+ if(!lmap)initSat();
+ const h=R().hole,g=holeGeo(h),c=club;layer.clearLayers();
+ if(h!==lastHole){lastHole=h;satTap=null;
+  if(g.tee&&g.green)lmap.fitBounds([g.tee,g.green],{padding:[50,50],maxZoom:18});else if(g.green)lmap.setView(g.green,17);else lmap.setView(CENTER,16)}
+ if(g.poly)L.polygon(g.poly,{color:"#ffd23f",weight:2,fillOpacity:.08}).addTo(layer);
+ if(g.green)L.marker(g.green,{icon:L.divIcon({className:"",html:'<span class="flagi">'+(h+1)+'</span>',iconSize:[0,0]}),interactive:false}).addTo(layer);
+ if(g.tee)L.circleMarker(g.tee,{radius:6,color:"#fff",weight:2,fillColor:"#0f4d2e",fillOpacity:1,interactive:false}).addTo(layer);
+ const from=me||g.tee;
+ if(me){L.marker(me,{icon:L.divIcon({className:"",html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[12,12]}),interactive:false}).addTo(layer);if(acc&&acc<150)L.circle(me,{radius:acc,color:"#3aa0ff",weight:1,fillOpacity:.08,interactive:false}).addTo(layer)}
+ if(from&&g.green){const pts=satTap?[from,satTap,g.green]:[from,g.green];L.polyline(pts,{color:"#ffd23f",weight:3,dashArray:"6 8",interactive:false}).addTo(layer)}
+ if(satTap){L.marker(satTap,{icon:L.divIcon({className:"",html:'<div class="pin"></div>',iconSize:[14,14],iconAnchor:[10,10]}),interactive:false}).addTo(layer);
+  const a=from?Math.round(yds(from,satTap)):null,b=g.green?Math.round(yds(satTap,g.green)):null;
+  L.marker(satTap,{icon:L.divIcon({className:"",html:'<span class="tapl">'+(a!=null?a+" yds there":"")+(b!=null?" · "+b+" to pin":"")+'</span>',iconSize:[0,0]}),interactive:false}).addTo(layer)}
+ const rg=$("rng"),card=T().y[h];
+ if(me&&g.green){const d=Math.round(yds(me,g.green));let f=d-12,b=d+12;
+  if(g.poly){const ds=g.poly.map(p=>yds(me,p));f=Math.round(Math.min(...ds));b=Math.round(Math.max(...ds))}
+  rg.innerHTML=`<div class="y">${d}</div><small>yds to middle · front ${Math.max(0,f)} · back ${b}</small><small>${esc(c(d))}${acc?" · GPS ±"+Math.round(acc*1.09)+" yds":""}</small>`}
+ else{rg.innerHTML=`<div class="y">${card}</div><small>yds on the card${g.green?"":" · no green pin yet"}</small><small>${esc(c(card))}</small>`+(watchId==null?`<button class="gpsbtn" id="gpsOn">Turn on GPS</button>`:`<small>Finding you…</small>`);
+  const b=$("gpsOn");if(b){rg.style.pointerEvents="auto";b.onclick=e=>{e.stopPropagation();startGPS();drawSat()}}}
+}
+
 
 function rel(n){return n===0?"E":n>0?"+"+n:""+n}
 function played(p){return p.s.map((v,i)=>v?i:-1).filter(i=>i>=0)}
@@ -330,7 +425,8 @@ document.querySelector("nav").addEventListener("click",e=>{const b=e.target.clos
 document.addEventListener("keydown",e=>{if(e.target.matches("input,select"))return;if(e.key==="ArrowRight")go(R().hole+1);if(e.key==="ArrowLeft")go(R().hole-1)});
 function renderAll(){$("tee").value=R().tee;renderPlay();renderCard();renderStats();renderHist();renderSet()}
 renderAll();
-$("savenote").textContent="Rounds are kept in this browser. Signing in to Claude keeps them with your account too.";
+if(GPS&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+$("savenote").textContent=GPS?"Rounds are kept on this phone, in this browser.":"Rounds are kept in this browser. Signing in to Claude keeps them with your account too.";
 
 // account storage: private per-person rounds
 function dbSet(id,obj){if(!db||!uid)return;try{db.doc("data/users/"+uid+"/"+id).set(JSON.parse(JSON.stringify(obj))).catch(()=>{})}catch(e){}}
