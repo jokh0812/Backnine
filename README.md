@@ -8,6 +8,6 @@ Single self-contained `index.html`; open it in any browser.
 
 ## Live GPS
 
-Opened as its own page (GitHub Pages: https://jokh0812.github.io/backnine/), the Play tab switches to a satellite map of each hole with your live GPS distance to the front, middle and back of the green. Hole and green outlines load from OpenStreetMap when they exist; otherwise use **Move green pin** (tap the green on the map) or **Green is where I stand**, and the app remembers each pin. Add it to your home screen from Safari's Share menu to use it like an app.
+Opened as its own page (GitHub Pages: https://jokh0812.github.io/Backnine/), the Play tab switches to a satellite map of each hole with your live GPS distance to the front, middle and back of the green. Hole and green outlines load from OpenStreetMap when they exist; otherwise use **Move green pin** (tap the green on the map) or **Green is where I stand**, and the app remembers each pin. Add it to your home screen from Safari's Share menu to use it like an app.
 
 Inside a Claude artifact, location is blocked, so the app falls back to the drawn hole map.
