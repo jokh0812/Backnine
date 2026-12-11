@@ -284,7 +284,8 @@ function holeGeo(h){
 async function loadOSM(){
  if(osm&&osm.t>Date.now()-7*864e5)return;
  const q='[out:json][timeout:25];(way["golf"~"^(hole|green)$"](29.402,-94.995,29.430,-94.956););out geom;';
- try{const r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q));if(!r.ok)return;const j=await r.json();
+ let j=null;for(const u of["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter"]){try{const r=await fetch(u+"?data="+encodeURIComponent(q));if(r.ok){j=await r.json();break}}catch(e){}await new Promise(r=>setTimeout(r,3000))}
+ if(!j)return;try{
   const o={t:Date.now(),holes:{},greens:[]};
   j.elements.forEach(e=>{const pts=(e.geometry||[]).map(p=>[p.lat,p.lon]);if(!pts.length)return;
    if(e.tags.golf==="hole"){const n=parseInt(e.tags.ref,10);if(n>=1&&n<=18&&!o.holes[n])o.holes[n]=pts}
@@ -333,7 +334,7 @@ function drawSat(){
  if(me&&g.green){const d=Math.round(yds(me,g.green));let f=d-12,b=d+12;
   if(g.poly){const ds=g.poly.map(p=>yds(me,p));f=Math.round(Math.min(...ds));b=Math.round(Math.max(...ds))}
   rg.innerHTML=`<div class="y">${d}</div><small>yds to middle · front ${Math.max(0,f)} · back ${b}</small><small>${esc(c(d))}${acc?" · GPS ±"+Math.round(acc*1.09)+" yds":""}</small>`}
- else{rg.innerHTML=`<div class="y">${card}</div><small>yds on the card${g.green?"":" · no green pin yet"}</small><small>${esc(c(card))}</small>`+(watchId==null?`<button class="gpsbtn" id="gpsOn">Turn on GPS</button>`:`<small>Finding you…</small>`);
+ else{rg.innerHTML=`<div class="y">${card}</div><small>yds on the card</small>${g.green?"":"<small>Green not pinned: tap Move green pin, then the green</small>"}<small>${esc(c(card))}</small>`+(watchId==null?`<button class="gpsbtn" id="gpsOn">Turn on GPS</button>`:`<small>Finding you…</small>`);
   const b=$("gpsOn");if(b){rg.style.pointerEvents="auto";b.onclick=e=>{e.stopPropagation();startGPS();drawSat()}}}
 }
 
