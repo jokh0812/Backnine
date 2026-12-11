@@ -44,3 +44,8 @@ drop policy if exists "pins update" on public.pins;
 create policy "pins read" on public.pins for select to authenticated using (true);
 create policy "pins write" on public.pins for insert to authenticated with check (true);
 create policy "pins update" on public.pins for update to authenticated using (true) with check (true);
+
+-- Let signed-in players use the tables (row-level security above still limits rounds and state to their owner).
+grant select, insert, update, delete on public.rounds to authenticated;
+grant select, insert, update, delete on public.user_state to authenticated;
+grant select, insert, update on public.pins to authenticated;
